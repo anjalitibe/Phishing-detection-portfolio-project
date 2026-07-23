@@ -1,0 +1,239 @@
+{% extends "base.html" %}
+{% block title %}Scan Result - PhishGuard{% endblock %}
+
+{% block content %}
+
+{% set bucket_class = 'pg-badge-safe' if r.risk_bucket == 'Safe' else ('pg-badge-suspicious' if r.risk_bucket == 'Suspicious' else 'pg-badge-danger') %}
+{% set bucket_color = '#00e5a0' if r.risk_bucket == 'Safe' else ('#ffb020' if r.risk_bucket == 'Suspicious' else '#ff4d6d') %}
+
+<div class="d-flex align-items-center justify-content-between mb-3 pg-fade-in">
+  <div>
+    <h4 class="mb-1"><i class="fa-solid fa-file-shield me-2"></i>Scan Result</h4>
+    <div class="text-body-secondary small">Scanned at {{ scanned_at }}</div>
+  </div>
+  <a href="{{ url_for('index') }}" class="btn btn-outline-secondary"><i class="fa-solid fa-arrow-left me-1"></i>New scan</a>
+</div>
+
+<div class="pg-card p-4 mb-4 pg-fade-in">
+  <div class="pg-url-cell mb-2" style="max-width:100%; white-space: normal; word-break: break-all;">
+    <span class="text-body-secondary small">SCANNED URL</span><br>
+    <span class="fs-5">{{ r.url }}</span>
+  </div>
+</div>
+
+<div class="row g-4 mb-4">
+  <!-- Gauge -->
+  <div class="col-lg-4">
+    <div class="pg-card p-4 h-100 text-center pg-fade-in">
+      <div class="pg-gauge-wrap">
+        <svg width="220" height="220" viewBox="0 0 220 220">
+          <circle cx="110" cy="110" r="95" fill="none" stroke="var(--pg-border)" stroke-width="14"/>
+          <circle id="gaugeArc" cx="110" cy="110" r="95" fill="none" stroke="{{ bucket_color }}"
+                  stroke-width="14" stroke-linecap="round"
+                  stroke-dasharray="{{ 2*3.14159*95 }}"
+                  stroke-dashoffset="{{ 2*3.14159*95 }}"
+                  data-score="{{ r.risk_score }}"
+                  data-circumference="{{ 2*3.14159*95 }}"
+                  transform="rotate(-90 110 110)"
+                  style="transition: stroke-dashoffset 1s ease-out;"/>
+        </svg>
+        <div class="pg-gauge-value">
+          <div class="num">{{ r.risk_score }}</div>
+          <div class="lbl">Risk Score</div>
+        </div>
+      </div>
+      <div class="mt-3">
+        <span class="pg-badge {{ bucket_class }} fs-6">{{ r.risk_bucket }}</span>
+      </div>
+      <div class="mt-2">
+        <span class="pg-badge {{ 'pg-badge-danger' if r.prediction == 'Phishing' else 'pg-badge-safe' }}">
+          {{ r.prediction }}
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Domain / SSL info -->
+  <div class="col-lg-8">
+    <div class="pg-card p-4 h-100 pg-fade-in">
+      <h6 class="mb-3"><i class="fa-solid fa-server me-2"></i>Domain &amp; Security Context</h6>
+      <div class="row g-3">
+        <div class="col-sm-6">
+          <div class="text-body-secondary small">SSL Status</div>
+          {% if r.ssl.status == 'ok' and r.ssl.has_ssl %}
+            <div><i class="fa-solid fa-lock text-success me-1"></i>Valid SSL {% if r.ssl.issuer %}({{ r.ssl.issuer }}){% endif %}</div>
+          {% elif r.ssl.status == 'error' %}
+            <div><i class="fa-solid fa-lock-open text-danger me-1"></i>No valid SSL / unreachable</div>
+          {% else %}
+            <div><i class="fa-solid fa-circle-question text-secondary me-1"></i>Not checked</div>
+          {% endif %}
+        </div>
+        <div class="col-sm-6">
+          <div class="text-body-secondary small">Domain Age</div>
+          {% if r.whois.status == 'ok' and r.whois.domain_age_days is not none %}
+            <div><i class="fa-solid fa-calendar-day me-1"></i>{{ (r.whois.domain_age_days / 365) | round(1) }} years ({{ r.whois.creation_date }})</div>
+          {% else %}
+            <div><i class="fa-solid fa-circle-question text-secondary me-1"></i>Unavailable</div>
+          {% endif %}
+        </div>
+        <div class="col-sm-6">
+          <div class="text-body-secondary small">Domain Expiration</div>
+          {% if r.whois.status == 'ok' and r.whois.expiration_date %}
+            <div><i class="fa-solid fa-calendar-xmark me-1"></i>{{ r.whois.expiration_date }}</div>
+          {% else %}
+            <div><i class="fa-solid fa-circle-question text-secondary me-1"></i>Unavailable</div>
+          {% endif %}
+        </div>
+        <div class="col-sm-6">
+          <div class="text-body-secondary small">Registrar</div>
+          <div><i class="fa-solid fa-building me-1"></i>{{ r.whois.registrar or 'Unavailable' }}</div>
+        </div>
+      </div>
+      <small class="text-body-secondary d-block mt-3">
+        <i class="fa-solid fa-circle-info me-1"></i>WHOIS/SSL lookups are best-effort and may be unavailable for some domains or network environments.
+      </small>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4 mb-4">
+  <!-- Reasons -->
+  <div class="col-lg-6">
+    <div class="pg-card p-4 h-100 pg-fade-in">
+      <h6 class="mb-3"><i class="fa-solid fa-magnifying-glass me-2"></i>Why this URL was flagged</h6>
+      {% for reason in r.reasons %}
+        <div class="pg-reason-item">{{ reason }}</div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Precautions -->
+  <div class="col-lg-6">
+    <div class="pg-card p-4 h-100 pg-fade-in">
+      <h6 class="mb-3"><i class="fa-solid fa-hand-shield me-2"></i>Suggested Precautions</h6>
+      {% for tip in r.precautions %}
+        <div class="pg-precaution-item">{{ tip }}</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<!-- Threat Intelligence -->
+<div class="pg-card p-4 mb-4 pg-fade-in">
+  <h6 class="mb-3"><i class="fa-solid fa-virus-covid me-2"></i>Threat Intelligence (Live Vendor Verdicts)</h6>
+
+  {% set vt = r.threat_intel.virustotal %}
+  {% set gsb = r.threat_intel.safe_browsing %}
+
+  {% if not vt.configured and not gsb.configured %}
+    <div class="alert alert-secondary mb-0">
+      <i class="fa-solid fa-circle-info me-1"></i>
+      Not configured. A URL cannot honestly be matched to a specific "virus name" using its text alone &mdash;
+      that requires checking it against real antivirus engines. Set a free
+      <code class="pg-code">VT_API_KEY</code> (VirusTotal) and/or <code class="pg-code">GSB_API_KEY</code>
+      (Google Safe Browsing) environment variable to enable real vendor verdicts here. See the README for setup steps.
+    </div>
+  {% else %}
+
+    {% if vt.configured %}
+      <div class="mb-3">
+        <div class="small text-body-secondary mb-1">VirusTotal</div>
+        {% if vt.status == 'ok' %}
+          {% if vt.malicious_count > 0 or vt.suspicious_count > 0 %}
+            <span class="pg-badge pg-badge-danger mb-2 d-inline-block">
+              {{ vt.malicious_count }} malicious / {{ vt.suspicious_count }} suspicious of {{ vt.total_engines }} engines
+            </span>
+            <ul class="mb-0">
+              {% for d in vt.detections %}
+                <li><span class="pg-code">{{ d.vendor }}</span>: {{ d.result }}</li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <span class="pg-badge pg-badge-safe">0 of {{ vt.total_engines }} engines flagged this URL</span>
+          {% endif %}
+        {% elif vt.status == 'unknown_to_virustotal' %}
+          <span class="text-body-secondary">This exact URL has no existing VirusTotal record yet.</span>
+        {% else %}
+          <span class="text-body-secondary">Unavailable ({{ vt.error or vt.status }})</span>
+        {% endif %}
+      </div>
+    {% endif %}
+
+    {% if gsb.configured %}
+      <div>
+        <div class="small text-body-secondary mb-1">Google Safe Browsing</div>
+        {% if gsb.status == 'ok' %}
+          {% if gsb.threats %}
+            {% for t in gsb.threats %}
+              <span class="pg-badge pg-badge-danger me-1">{{ t }}</span>
+            {% endfor %}
+          {% else %}
+            <span class="pg-badge pg-badge-safe">Not listed on any Safe Browsing threat list</span>
+          {% endif %}
+        {% else %}
+          <span class="text-body-secondary">Unavailable ({{ gsb.error or gsb.status }})</span>
+        {% endif %}
+      </div>
+    {% endif %}
+  {% endif %}
+</div>
+
+<!-- Vulnerability Assessment -->
+<div class="pg-card p-4 mb-4 pg-fade-in">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h6 class="mb-0"><i class="fa-solid fa-bug me-2"></i>Vulnerability Assessment</h6>
+    {% if r.vulnerability.hardening_score is not none %}
+      <span class="pg-badge {{ 'pg-badge-safe' if r.vulnerability.hardening_score >= 70 else ('pg-badge-suspicious' if r.vulnerability.hardening_score >= 40 else 'pg-badge-danger') }}">
+        Hardening score: {{ r.vulnerability.hardening_score }}/100
+      </span>
+    {% endif %}
+  </div>
+
+  {% if r.vulnerability.findings %}
+    <p class="text-body-secondary small mb-3">
+      This checks the live site's actual TLS setup and HTTP security headers &mdash; independent of the phishing
+      prediction above. A "Safe" URL can still have hardening gaps, and a "High Risk" URL can still show what
+      specifically is missing.
+    </p>
+    {% for f in r.vulnerability.findings %}
+      {% set sev_class = {'high':'pg-badge-danger','medium':'pg-badge-suspicious','low':'pg-badge-suspicious','info':'pg-badge-safe'}[f.severity] %}
+      <div class="d-flex align-items-start gap-2 mb-2">
+        <span class="pg-badge {{ sev_class }}" style="min-width:64px; text-align:center;">{{ f.severity }}</span>
+        <div>
+          <div class="fw-semibold">{{ f.title }}</div>
+          <div class="text-body-secondary small">{{ f.detail }}</div>
+        </div>
+      </div>
+    {% endfor %}
+  {% else %}
+    <p class="text-body-secondary mb-0">No vulnerability data available for this URL (site may be unreachable).</p>
+  {% endif %}
+</div>
+
+<!-- Detected features -->
+{% if r.features %}
+<div class="pg-card p-4 pg-fade-in">
+  <h6 class="mb-3"><i class="fa-solid fa-list-check me-2"></i>Detected Features</h6>
+  <div class="table-responsive">
+    <table class="table pg-table table-sm mb-0">
+      <thead><tr><th>Feature</th><th>Value</th></tr></thead>
+      <tbody>
+        {% for key, value in r.features.items() %}
+        <tr>
+          <td>{{ key.replace('_', ' ').title() }}</td>
+          <td><span class="pg-code">{{ value }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<div class="text-center mt-4">
+  <button onclick="window.print()" class="btn btn-outline-secondary">
+    <i class="fa-solid fa-file-arrow-down me-1"></i>Download / Print Report
+  </button>
+</div>
+
+{% endblock %}

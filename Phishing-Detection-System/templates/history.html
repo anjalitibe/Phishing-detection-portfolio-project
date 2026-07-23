@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Scan History - PhishGuard{% endblock %}
+
+{% block content %}
+
+<div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-4 pg-fade-in">
+  <h4 class="mb-0"><i class="fa-solid fa-clock-rotate-left me-2"></i>Scan History</h4>
+  <div class="d-flex gap-2">
+    <form method="GET" action="{{ url_for('history') }}" class="d-flex">
+      <input type="text" name="q" value="{{ q }}" class="form-control pg-scan-input" style="border-radius:12px;"
+             placeholder="Search by URL...">
+      <button class="btn btn-outline-primary ms-2" type="submit"><i class="fa-solid fa-search"></i></button>
+    </form>
+    <a href="{{ url_for('export_history') }}" class="btn btn-success">
+      <i class="fa-solid fa-file-csv me-1"></i>Export CSV
+    </a>
+  </div>
+</div>
+
+<div class="pg-card p-4 pg-fade-in">
+  {% if rows %}
+  <div class="table-responsive">
+    <table class="table pg-table align-middle mb-0">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>URL</th>
+          <th>Prediction</th>
+          <th>Risk Score</th>
+          <th>Date &amp; Time</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          <td>{{ row['id'] }}</td>
+          <td class="pg-url-cell" title="{{ row['url'] }}">{{ row['url'] }}</td>
+          <td>
+            {% if row['risk_bucket'] == 'Safe' %}
+              <span class="pg-badge pg-badge-safe">Safe</span>
+            {% elif row['risk_bucket'] == 'Suspicious' %}
+              <span class="pg-badge pg-badge-suspicious">Suspicious</span>
+            {% else %}
+              <span class="pg-badge pg-badge-danger">High Risk</span>
+            {% endif %}
+          </td>
+          <td>{{ row['risk_score'] }}/100</td>
+          <td class="text-body-secondary small">{{ row['scanned_at'] }}</td>
+          <td class="text-end">
+            <a href="{{ url_for('result', scan_id=row['id']) }}" class="btn btn-sm btn-outline-primary me-1" title="View">
+              <i class="fa-solid fa-eye"></i>
+            </a>
+            <form method="POST" action="{{ url_for('delete_history', scan_id=row['id']) }}" class="d-inline"
+                  onsubmit="return confirm('Delete this scan record?');">
+              <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete">
+                <i class="fa-solid fa-trash"></i>
+              </button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="text-body-secondary mb-0">No scan records found{% if q %} for "<strong>{{ q }}</strong>"{% endif %}.</p>
+  {% endif %}
+</div>
+
+{% endblock %}

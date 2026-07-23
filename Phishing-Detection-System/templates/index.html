@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+{% block title %}PhishGuard - Dashboard{% endblock %}
+
+{% block content %}
+
+<div class="pg-hero pg-fade-in text-center mb-4">
+  <h1 class="display-5 mb-2"><i class="fa-solid fa-shield-halved"></i> PhishGuard</h1>
+  <p class="text-body-secondary mb-4">AI-powered phishing URL detection &middot; scan any link in real time</p>
+
+  <form id="scanForm" method="POST" action="{{ url_for('scan') }}" class="mx-auto" style="max-width: 720px;">
+    <div class="input-group input-group-lg shadow-sm">
+      <input type="text" class="form-control pg-scan-input" name="url" placeholder="https://example.com/login"
+             autocomplete="off" required autofocus>
+      <button class="btn pg-scan-btn" type="submit">
+        <i class="fa-solid fa-magnifying-glass-chart me-1"></i> Scan URL
+      </button>
+    </div>
+    <small class="text-body-secondary d-block mt-2">
+      <i class="fa-solid fa-circle-info me-1"></i>Paste any URL &mdash; we'll analyze structure, domain and security signals.
+    </small>
+  </form>
+</div>
+
+<!-- Stat cards -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-lg-3">
+    <div class="pg-card p-3 h-100 pg-fade-in">
+      <div class="d-flex align-items-center gap-3">
+        <div class="pg-stat-icon" style="background: rgba(59,130,246,0.15); color:#3b82f6;">
+          <i class="fa-solid fa-link"></i>
+        </div>
+        <div>
+          <div class="pg-stat-value">{{ stats.total }}</div>
+          <div class="pg-stat-label">Total Scanned</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="pg-card p-3 h-100 pg-fade-in">
+      <div class="d-flex align-items-center gap-3">
+        <div class="pg-stat-icon" style="background: rgba(0,229,160,0.15); color:#00e5a0;">
+          <i class="fa-solid fa-circle-check"></i>
+        </div>
+        <div>
+          <div class="pg-stat-value">{{ stats.safe }}</div>
+          <div class="pg-stat-label">Safe URLs</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="pg-card p-3 h-100 pg-fade-in">
+      <div class="d-flex align-items-center gap-3">
+        <div class="pg-stat-icon" style="background: rgba(255,77,109,0.15); color:#ff4d6d;">
+          <i class="fa-solid fa-triangle-exclamation"></i>
+        </div>
+        <div>
+          <div class="pg-stat-value">{{ stats.phishing }}</div>
+          <div class="pg-stat-label">Phishing Detected</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="pg-card p-3 h-100 pg-fade-in">
+      <div class="d-flex align-items-center gap-3">
+        <div class="pg-stat-icon" style="background: rgba(255,176,32,0.15); color:#ffb020;">
+          <i class="fa-solid fa-brain"></i>
+        </div>
+        <div>
+          <div class="pg-stat-value">{{ metrics.accuracy if metrics.accuracy is not none else 'N/A' }}{% if metrics.accuracy is not none %}%{% endif %}</div>
+          <div class="pg-stat-label">Model Accuracy</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <!-- Recent scans -->
+  <div class="col-lg-7">
+    <div class="pg-card p-4 h-100 pg-fade-in">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="mb-0"><i class="fa-solid fa-clock-rotate-left me-2"></i>Recent Scans</h5>
+        <a href="{{ url_for('history') }}" class="btn btn-sm btn-outline-secondary">View all</a>
+      </div>
+      {% if recent %}
+      <div class="table-responsive">
+        <table class="table pg-table align-middle mb-0">
+          <thead>
+            <tr>
+              <th>URL</th>
+              <th>Prediction</th>
+              <th>Risk</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in recent %}
+            <tr>
+              <td class="pg-url-cell" title="{{ row['url'] }}">{{ row['url'] }}</td>
+              <td>
+                {% if row['risk_bucket'] == 'Safe' %}
+                  <span class="pg-badge pg-badge-safe">Safe</span>
+                {% elif row['risk_bucket'] == 'Suspicious' %}
+                  <span class="pg-badge pg-badge-suspicious">Suspicious</span>
+                {% else %}
+                  <span class="pg-badge pg-badge-danger">High Risk</span>
+                {% endif %}
+              </td>
+              <td>{{ row['risk_score'] }}/100</td>
+              <td class="text-end">
+                <a href="{{ url_for('result', scan_id=row['id']) }}" class="btn btn-sm btn-outline-primary">
+                  <i class="fa-solid fa-arrow-right"></i>
+                </a>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="text-body-secondary mb-0">No scans yet &mdash; try scanning a URL above.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Chart -->
+  <div class="col-lg-5">
+    <div class="pg-card p-4 h-100 pg-fade-in">
+      <h5 class="mb-3"><i class="fa-solid fa-chart-pie me-2"></i>Scan Breakdown</h5>
+      <canvas id="statsChart" height="220"></canvas>
+      <hr class="mt-4" style="border-color: var(--pg-border);">
+      <div class="d-flex justify-content-between small text-body-secondary">
+        <span><i class="fa-solid fa-gauge me-1"></i>Precision</span>
+        <span>{{ metrics.precision if metrics.precision is not none else 'N/A' }}%</span>
+      </div>
+      <div class="d-flex justify-content-between small text-body-secondary">
+        <span><i class="fa-solid fa-gauge me-1"></i>Recall</span>
+        <span>{{ metrics.recall if metrics.recall is not none else 'N/A' }}%</span>
+      </div>
+      <div class="d-flex justify-content-between small text-body-secondary">
+        <span><i class="fa-solid fa-gauge me-1"></i>F1 Score</span>
+        <span>{{ metrics.f1_score if metrics.f1_score is not none else 'N/A' }}%</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="spinner-overlay" id="spinnerOverlay">
+  <div class="spinner-border text-success" style="width:3.5rem;height:3.5rem;" role="status"></div>
+  <div class="text-white">Analyzing URL&hellip;</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const ctx = document.getElementById('statsChart');
+  new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: ['Safe', 'Phishing', 'Unscanned' ],
+      datasets: [{
+        data: [{{ stats.safe }}, {{ stats.phishing }}, {{ [stats.total - stats.safe - stats.phishing, 0] | max }}],
+        backgroundColor: ['#00e5a0', '#ff4d6d', '#2a3363'],
+        borderWidth: 0,
+      }]
+    },
+    options: {
+      plugins: { legend: { position: 'bottom', labels: { color: getComputedStyle(document.body).color } } },
+      cutout: '68%',
+    }
+  });
+</script>
+{% endblock %}
